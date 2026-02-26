@@ -1,0 +1,2931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sound Painter</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #ff3c6e;
+    --gold: #f5c842;
+    --teal: #00e5cc;
+    --purple: #b347ff;
+    --text: #e8e8f0;
+    --dim: #666680;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 0.1em;
+    background: linear-gradient(90deg, var(--accent), var(--gold), var(--teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-size: 0.65rem;
+    color: var(--dim);
+    font-style: italic;
+    margin-top: 2px;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control-label {
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .palette {
+    display: flex;
+    gap: 6px;
+  }
+
+  .color-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+    position: relative;
+  }
+
+  .color-btn.active {
+    border-color: white;
+    transform: scale(1.2);
+  }
+
+  .color-btn:hover { transform: scale(1.15); }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    padding: 6px 14px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: all 0.15s;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.danger:hover { border-color: #ff3c3c; color: #ff3c3c; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 80px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--teal);
+    cursor: pointer;
+  }
+
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #bgCanvas { z-index: 0; }
+  #drawCanvas { z-index: 1; }
+
+  .status-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    background: rgba(10,10,15,0.8);
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+
+  .mode-indicator {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 20;
+    font-size: 0.65rem;
+    color: var(--dim);
+    text-align: right;
+    pointer-events: none;
+  }
+
+  .mode-indicator span {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .wave-vis {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 60px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  #noteDisplay {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    z-index: 20;
+    pointer-events: none;
+    text-shadow: 0 0 30px currentColor;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Sound Painter</div>
+    <div class="tagline">draw with sound · paint with frequency</div>
+  </div>
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-label">Color / Note</div>
+      <div class="palette" id="palette"></div>
+    </div>
+    <div class="control-group">
+      <div class="control-label">Brush</div>
+      <input type="range" id="sizeSlider" min="4" max="60" value="18">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Volume</div>
+      <input type="range" id="volSlider" min="0" max="100" value="60">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Mode</div>
+      <select id="modeSelect" class="btn" style="padding:5px 8px;">
+        <option value="melody">Melody</option>
+        <option value="chord">Chord</option>
+        <option value="bass">Bass</option>
+        <option value="drum">Drum</option>
+      </select>
+    </div>
+    <button class="btn danger" id="clearBtn">Clear</button>
+  </div>
+</header>
+
+<div class="canvas-wrap" id="canvasWrap">
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="drawCanvas"></canvas>
+  <canvas class="wave-vis" id="waveCanvas"></canvas>
+  <div class="status-bar" id="statusBar">Click + drag to paint sound</div>
+  <div id="noteDisplay"></div>
+  <div class="mode-indicator">
+    <span id="modeLabel">MODE: MELODY</span>
+    <span id="freqLabel">—</span>
+  </div>
+</div>
+
+<script>
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+let analyser = null;
+let gainNode = null;
+let masterGain = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function getVol() {
+  return document.getElementById('volSlider').value / 100 * 0.8;
+}
+
+function playNote(freq, color, mode) {
+  if (!audioCtx) return;
+  const vol = getVol();
+  const now = audioCtx.currentTime;
+  const g = audioCtx.createGain();
+  g.connect(masterGain);
+
+  if (mode === 'drum') {
+    // Noise burst
+    const bufSize = audioCtx.sampleRate * 0.1;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1;
+    src.connect(filter);
+    filter.connect(g);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.start(now);
+    src.stop(now + 0.13);
+  } else if (mode === 'bass') {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq / 2;
+    const filt = audioCtx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 400;
+    osc.connect(filt);
+    filt.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.7, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    osc.start(now);
+    osc.stop(now + 0.42);
+  } else if (mode === 'chord') {
+    [1, 1.26, 1.5].forEach(ratio => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq * ratio;
+      osc.connect(g);
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vol * 0.3, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.start(now);
+      osc.stop(now + 0.72);
+    });
+  } else {
+    // melody - sine with slight detuned copy
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.value = freq * 1.005;
+    osc.connect(g); osc2.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.5, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    osc.start(now); osc2.start(now);
+    osc.stop(now + 0.52); osc2.stop(now + 0.52);
+  }
+}
+
+// ── Color / Note mapping ───────────────────────────────────────────────────
+const COLORS = [
+  { color: '#ff3c6e', glow: '#ff3c6e', note: 'C', freq: 261.63, name: 'C4' },
+  { color: '#ff7b2e', glow: '#ff7b2e', note: 'D', freq: 293.66, name: 'D4' },
+  { color: '#f5c842', glow: '#f5c842', note: 'E', freq: 329.63, name: 'E4' },
+  { color: '#5deb64', glow: '#5deb64', note: 'G', freq: 392.00, name: 'G4' },
+  { color: '#00e5cc', glow: '#00e5cc', note: 'A', freq: 440.00, name: 'A4' },
+  { color: '#4da6ff', glow: '#4da6ff', note: 'B', freq: 493.88, name: 'B4' },
+  { color: '#b347ff', glow: '#b347ff', note: 'C', freq: 523.25, name: 'C5' },
+];
+
+let activeColor = COLORS[4]; // start on teal / A
+
+// Build palette
+const palette = document.getElementById('palette');
+COLORS.forEach((c, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'color-btn' + (i === 4 ? ' active' : '');
+  btn.style.background = c.color;
+  btn.style.boxShadow = `0 0 8px ${c.color}`;
+  btn.title = `${c.note} (${c.name})`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeColor = c;
+  });
+  palette.appendChild(btn);
+});
+
+// ── Canvas setup ───────────────────────────────────────────────────────────
+const wrap = document.getElementById('canvasWrap');
+const bgCanvas = document.getElementById('bgCanvas');
+const drawCanvas = document.getElementById('drawCanvas');
+const waveCanvas = document.getElementById('waveCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+const ctx = drawCanvas.getContext('2d');
+const wCtx = waveCanvas.getContext('2d');
+
+function resize() {
+  [bgCanvas, drawCanvas].forEach(c => {
+    c.width = wrap.offsetWidth;
+    c.height = wrap.offsetHeight;
+  });
+  waveCanvas.width = wrap.offsetWidth;
+  waveCanvas.height = 60;
+  drawBg();
+}
+
+function drawBg() {
+  const w = bgCanvas.width, h = bgCanvas.height;
+  const grd = bgCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h));
+  grd.addColorStop(0, '#111125');
+  grd.addColorStop(1, '#0a0a0f');
+  bgCtx.fillStyle = grd;
+  bgCtx.fillRect(0, 0, w, h);
+
+  // subtle grid
+  bgCtx.strokeStyle = 'rgba(255,255,255,0.02)';
+  bgCtx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x < w; x += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, h); bgCtx.stroke();
+  }
+  for (let y = 0; y < h; y += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(w, y); bgCtx.stroke();
+  }
+}
+
+resize();
+window.addEventListener('resize', resize);
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+let drawing = false;
+let lastX = 0, lastY = 0;
+let lastSoundTime = 0;
+const SOUND_THROTTLE = 60; // ms
+
+function getMode() { return document.getElementById('modeSelect').value; }
+function getBrush() { return +document.getElementById('sizeSlider').value; }
+
+function paintAt(x, y, pressure = 1) {
+  const size = getBrush() * pressure;
+  const c = activeColor;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Glow
+  ctx.shadowColor = c.glow;
+  ctx.shadowBlur = size * 1.5;
+
+  // Main blob
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, size);
+  grad.addColorStop(0, c.color + 'ff');
+  grad.addColorStop(0.4, c.color + 'aa');
+  grad.addColorStop(1, c.color + '00');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+
+  // sparkle dots
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * size * 1.2;
+    const sx = x + Math.cos(angle) * dist;
+    const sy = y + Math.sin(angle) * dist;
+    const sr = Math.random() * 2 + 0.5;
+    ctx.fillStyle = c.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function showNote(c) {
+  const nd = document.getElementById('noteDisplay');
+  nd.textContent = c.note;
+  nd.style.color = c.color;
+  nd.style.opacity = '1';
+  clearTimeout(nd._t);
+  nd._t = setTimeout(() => nd.style.opacity = '0', 400);
+
+  document.getElementById('freqLabel').textContent = `${c.freq.toFixed(0)} Hz`;
+}
+
+function handleMove(x, y) {
+  paintAt(x, y);
+  if (drawing && (lastX !== x || lastY !== y)) {
+    // draw line between points
+    ctx.save();
+    ctx.strokeStyle = activeColor.color;
+    ctx.lineWidth = getBrush() * 0.8;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = activeColor.glow;
+    ctx.shadowBlur = getBrush();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const now = Date.now();
+  const dist = Math.hypot(x - lastX, y - lastY);
+  if (now - lastSoundTime > SOUND_THROTTLE && dist > 3) {
+    playNote(activeColor.freq, activeColor, getMode());
+    showNote(activeColor);
+    lastSoundTime = now;
+  }
+
+  lastX = x; lastY = y;
+}
+
+drawCanvas.addEventListener('mousedown', e => {
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  lastX = e.clientX - r.left;
+  lastY = e.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+});
+
+drawCanvas.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  handleMove(e.clientX - r.left, e.clientY - r.top);
+});
+
+drawCanvas.addEventListener('mouseup', () => { drawing = false; });
+drawCanvas.addEventListener('mouseleave', () => { drawing = false; });
+
+// Touch support
+drawCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  lastX = t.clientX - r.left;
+  lastY = t.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+}, { passive: false });
+
+drawCanvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  handleMove(t.clientX - r.left, t.clientY - r.top);
+}, { passive: false });
+
+drawCanvas.addEventListener('touchend', () => { drawing = false; });
+
+// Clear
+document.getElementById('clearBtn').addEventListener('click', () => {
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  document.getElementById('statusBar').style.opacity = '1';
+});
+
+// Mode label
+document.getElementById('modeSelect').addEventListener('change', function() {
+  document.getElementById('modeLabel').textContent = `MODE: ${this.value.toUpperCase()}`;
+});
+
+// ── Waveform visualizer ────────────────────────────────────────────────────
+function drawWave() {
+  requestAnimationFrame(drawWave);
+  const w = waveCanvas.width, h = waveCanvas.height;
+  wCtx.clearRect(0, 0, w, h);
+  if (!analyser) return;
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(data);
+
+  wCtx.beginPath();
+  wCtx.strokeStyle = activeColor ? activeColor.color : '#00e5cc';
+  wCtx.lineWidth = 1.5;
+  const sliceW = w / data.length;
+  let x = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i] / 128.0;
+    const y = (v * h) / 2;
+    i === 0 ? wCtx.moveTo(x, y) : wCtx.lineTo(x, y);
+    x += sliceW;
+  }
+  wCtx.lineTo(w, h / 2);
+  wCtx.stroke();
+}
+
+drawWave();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sound Painter</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #ff3c6e;
+    --gold: #f5c842;
+    --teal: #00e5cc;
+    --purple: #b347ff;
+    --text: #e8e8f0;
+    --dim: #666680;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 0.1em;
+    background: linear-gradient(90deg, var(--accent), var(--gold), var(--teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-size: 0.65rem;
+    color: var(--dim);
+    font-style: italic;
+    margin-top: 2px;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control-label {
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .palette {
+    display: flex;
+    gap: 6px;
+  }
+
+  .color-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+    position: relative;
+  }
+
+  .color-btn.active {
+    border-color: white;
+    transform: scale(1.2);
+  }
+
+  .color-btn:hover { transform: scale(1.15); }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    padding: 6px 14px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: all 0.15s;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.danger:hover { border-color: #ff3c3c; color: #ff3c3c; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 80px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--teal);
+    cursor: pointer;
+  }
+
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #bgCanvas { z-index: 0; }
+  #drawCanvas { z-index: 1; }
+
+  .status-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    background: rgba(10,10,15,0.8);
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+
+  .mode-indicator {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 20;
+    font-size: 0.65rem;
+    color: var(--dim);
+    text-align: right;
+    pointer-events: none;
+  }
+
+  .mode-indicator span {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .wave-vis {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 60px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  #noteDisplay {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    z-index: 20;
+    pointer-events: none;
+    text-shadow: 0 0 30px currentColor;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Sound Painter</div>
+    <div class="tagline">draw with sound · paint with frequency</div>
+  </div>
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-label">Color / Note</div>
+      <div class="palette" id="palette"></div>
+    </div>
+    <div class="control-group">
+      <div class="control-label">Brush</div>
+      <input type="range" id="sizeSlider" min="4" max="60" value="18">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Volume</div>
+      <input type="range" id="volSlider" min="0" max="100" value="60">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Mode</div>
+      <select id="modeSelect" class="btn" style="padding:5px 8px;">
+        <option value="melody">Melody</option>
+        <option value="chord">Chord</option>
+        <option value="bass">Bass</option>
+        <option value="drum">Drum</option>
+      </select>
+    </div>
+    <button class="btn danger" id="clearBtn">Clear</button>
+  </div>
+</header>
+
+<div class="canvas-wrap" id="canvasWrap">
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="drawCanvas"></canvas>
+  <canvas class="wave-vis" id="waveCanvas"></canvas>
+  <div class="status-bar" id="statusBar">Click + drag to paint sound</div>
+  <div id="noteDisplay"></div>
+  <div class="mode-indicator">
+    <span id="modeLabel">MODE: MELODY</span>
+    <span id="freqLabel">—</span>
+  </div>
+</div>
+
+<script>
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+let analyser = null;
+let gainNode = null;
+let masterGain = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function getVol() {
+  return document.getElementById('volSlider').value / 100 * 0.8;
+}
+
+function playNote(freq, color, mode) {
+  if (!audioCtx) return;
+  const vol = getVol();
+  const now = audioCtx.currentTime;
+  const g = audioCtx.createGain();
+  g.connect(masterGain);
+
+  if (mode === 'drum') {
+    // Noise burst
+    const bufSize = audioCtx.sampleRate * 0.1;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1;
+    src.connect(filter);
+    filter.connect(g);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.start(now);
+    src.stop(now + 0.13);
+  } else if (mode === 'bass') {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq / 2;
+    const filt = audioCtx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 400;
+    osc.connect(filt);
+    filt.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.7, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    osc.start(now);
+    osc.stop(now + 0.42);
+  } else if (mode === 'chord') {
+    [1, 1.26, 1.5].forEach(ratio => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq * ratio;
+      osc.connect(g);
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vol * 0.3, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.start(now);
+      osc.stop(now + 0.72);
+    });
+  } else {
+    // melody - sine with slight detuned copy
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.value = freq * 1.005;
+    osc.connect(g); osc2.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.5, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    osc.start(now); osc2.start(now);
+    osc.stop(now + 0.52); osc2.stop(now + 0.52);
+  }
+}
+
+// ── Color / Note mapping ───────────────────────────────────────────────────
+const COLORS = [
+  { color: '#ff3c6e', glow: '#ff3c6e', note: 'C', freq: 261.63, name: 'C4' },
+  { color: '#ff7b2e', glow: '#ff7b2e', note: 'D', freq: 293.66, name: 'D4' },
+  { color: '#f5c842', glow: '#f5c842', note: 'E', freq: 329.63, name: 'E4' },
+  { color: '#5deb64', glow: '#5deb64', note: 'G', freq: 392.00, name: 'G4' },
+  { color: '#00e5cc', glow: '#00e5cc', note: 'A', freq: 440.00, name: 'A4' },
+  { color: '#4da6ff', glow: '#4da6ff', note: 'B', freq: 493.88, name: 'B4' },
+  { color: '#b347ff', glow: '#b347ff', note: 'C', freq: 523.25, name: 'C5' },
+];
+
+let activeColor = COLORS[4]; // start on teal / A
+
+// Build palette
+const palette = document.getElementById('palette');
+COLORS.forEach((c, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'color-btn' + (i === 4 ? ' active' : '');
+  btn.style.background = c.color;
+  btn.style.boxShadow = `0 0 8px ${c.color}`;
+  btn.title = `${c.note} (${c.name})`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeColor = c;
+  });
+  palette.appendChild(btn);
+});
+
+// ── Canvas setup ───────────────────────────────────────────────────────────
+const wrap = document.getElementById('canvasWrap');
+const bgCanvas = document.getElementById('bgCanvas');
+const drawCanvas = document.getElementById('drawCanvas');
+const waveCanvas = document.getElementById('waveCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+const ctx = drawCanvas.getContext('2d');
+const wCtx = waveCanvas.getContext('2d');
+
+function resize() {
+  [bgCanvas, drawCanvas].forEach(c => {
+    c.width = wrap.offsetWidth;
+    c.height = wrap.offsetHeight;
+  });
+  waveCanvas.width = wrap.offsetWidth;
+  waveCanvas.height = 60;
+  drawBg();
+}
+
+function drawBg() {
+  const w = bgCanvas.width, h = bgCanvas.height;
+  const grd = bgCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h));
+  grd.addColorStop(0, '#111125');
+  grd.addColorStop(1, '#0a0a0f');
+  bgCtx.fillStyle = grd;
+  bgCtx.fillRect(0, 0, w, h);
+
+  // subtle grid
+  bgCtx.strokeStyle = 'rgba(255,255,255,0.02)';
+  bgCtx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x < w; x += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, h); bgCtx.stroke();
+  }
+  for (let y = 0; y < h; y += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(w, y); bgCtx.stroke();
+  }
+}
+
+resize();
+window.addEventListener('resize', resize);
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+let drawing = false;
+let lastX = 0, lastY = 0;
+let lastSoundTime = 0;
+const SOUND_THROTTLE = 60; // ms
+
+function getMode() { return document.getElementById('modeSelect').value; }
+function getBrush() { return +document.getElementById('sizeSlider').value; }
+
+function paintAt(x, y, pressure = 1) {
+  const size = getBrush() * pressure;
+  const c = activeColor;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Glow
+  ctx.shadowColor = c.glow;
+  ctx.shadowBlur = size * 1.5;
+
+  // Main blob
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, size);
+  grad.addColorStop(0, c.color + 'ff');
+  grad.addColorStop(0.4, c.color + 'aa');
+  grad.addColorStop(1, c.color + '00');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+
+  // sparkle dots
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * size * 1.2;
+    const sx = x + Math.cos(angle) * dist;
+    const sy = y + Math.sin(angle) * dist;
+    const sr = Math.random() * 2 + 0.5;
+    ctx.fillStyle = c.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function showNote(c) {
+  const nd = document.getElementById('noteDisplay');
+  nd.textContent = c.note;
+  nd.style.color = c.color;
+  nd.style.opacity = '1';
+  clearTimeout(nd._t);
+  nd._t = setTimeout(() => nd.style.opacity = '0', 400);
+
+  document.getElementById('freqLabel').textContent = `${c.freq.toFixed(0)} Hz`;
+}
+
+function handleMove(x, y) {
+  paintAt(x, y);
+  if (drawing && (lastX !== x || lastY !== y)) {
+    // draw line between points
+    ctx.save();
+    ctx.strokeStyle = activeColor.color;
+    ctx.lineWidth = getBrush() * 0.8;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = activeColor.glow;
+    ctx.shadowBlur = getBrush();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const now = Date.now();
+  const dist = Math.hypot(x - lastX, y - lastY);
+  if (now - lastSoundTime > SOUND_THROTTLE && dist > 3) {
+    playNote(activeColor.freq, activeColor, getMode());
+    showNote(activeColor);
+    lastSoundTime = now;
+  }
+
+  lastX = x; lastY = y;
+}
+
+drawCanvas.addEventListener('mousedown', e => {
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  lastX = e.clientX - r.left;
+  lastY = e.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+});
+
+drawCanvas.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  handleMove(e.clientX - r.left, e.clientY - r.top);
+});
+
+drawCanvas.addEventListener('mouseup', () => { drawing = false; });
+drawCanvas.addEventListener('mouseleave', () => { drawing = false; });
+
+// Touch support
+drawCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  lastX = t.clientX - r.left;
+  lastY = t.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+}, { passive: false });
+
+drawCanvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  handleMove(t.clientX - r.left, t.clientY - r.top);
+}, { passive: false });
+
+drawCanvas.addEventListener('touchend', () => { drawing = false; });
+
+// Clear
+document.getElementById('clearBtn').addEventListener('click', () => {
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  document.getElementById('statusBar').style.opacity = '1';
+});
+
+// Mode label
+document.getElementById('modeSelect').addEventListener('change', function() {
+  document.getElementById('modeLabel').textContent = `MODE: ${this.value.toUpperCase()}`;
+});
+
+// ── Waveform visualizer ────────────────────────────────────────────────────
+function drawWave() {
+  requestAnimationFrame(drawWave);
+  const w = waveCanvas.width, h = waveCanvas.height;
+  wCtx.clearRect(0, 0, w, h);
+  if (!analyser) return;
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(data);
+
+  wCtx.beginPath();
+  wCtx.strokeStyle = activeColor ? activeColor.color : '#00e5cc';
+  wCtx.lineWidth = 1.5;
+  const sliceW = w / data.length;
+  let x = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i] / 128.0;
+    const y = (v * h) / 2;
+    i === 0 ? wCtx.moveTo(x, y) : wCtx.lineTo(x, y);
+    x += sliceW;
+  }
+  wCtx.lineTo(w, h / 2);
+  wCtx.stroke();
+}
+
+drawWave();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sound Painter</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #ff3c6e;
+    --gold: #f5c842;
+    --teal: #00e5cc;
+    --purple: #b347ff;
+    --text: #e8e8f0;
+    --dim: #666680;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 0.1em;
+    background: linear-gradient(90deg, var(--accent), var(--gold), var(--teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-size: 0.65rem;
+    color: var(--dim);
+    font-style: italic;
+    margin-top: 2px;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control-label {
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .palette {
+    display: flex;
+    gap: 6px;
+  }
+
+  .color-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+    position: relative;
+  }
+
+  .color-btn.active {
+    border-color: white;
+    transform: scale(1.2);
+  }
+
+  .color-btn:hover { transform: scale(1.15); }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    padding: 6px 14px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: all 0.15s;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.danger:hover { border-color: #ff3c3c; color: #ff3c3c; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 80px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--teal);
+    cursor: pointer;
+  }
+
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #bgCanvas { z-index: 0; }
+  #drawCanvas { z-index: 1; }
+
+  .status-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    background: rgba(10,10,15,0.8);
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+
+  .mode-indicator {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 20;
+    font-size: 0.65rem;
+    color: var(--dim);
+    text-align: right;
+    pointer-events: none;
+  }
+
+  .mode-indicator span {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .wave-vis {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 60px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  #noteDisplay {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    z-index: 20;
+    pointer-events: none;
+    text-shadow: 0 0 30px currentColor;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Sound Painter</div>
+    <div class="tagline">draw with sound · paint with frequency</div>
+  </div>
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-label">Color / Note</div>
+      <div class="palette" id="palette"></div>
+    </div>
+    <div class="control-group">
+      <div class="control-label">Brush</div>
+      <input type="range" id="sizeSlider" min="4" max="60" value="18">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Volume</div>
+      <input type="range" id="volSlider" min="0" max="100" value="60">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Mode</div>
+      <select id="modeSelect" class="btn" style="padding:5px 8px;">
+        <option value="melody">Melody</option>
+        <option value="chord">Chord</option>
+        <option value="bass">Bass</option>
+        <option value="drum">Drum</option>
+      </select>
+    </div>
+    <button class="btn danger" id="clearBtn">Clear</button>
+  </div>
+</header>
+
+<div class="canvas-wrap" id="canvasWrap">
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="drawCanvas"></canvas>
+  <canvas class="wave-vis" id="waveCanvas"></canvas>
+  <div class="status-bar" id="statusBar">Click + drag to paint sound</div>
+  <div id="noteDisplay"></div>
+  <div class="mode-indicator">
+    <span id="modeLabel">MODE: MELODY</span>
+    <span id="freqLabel">—</span>
+  </div>
+</div>
+
+<script>
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+let analyser = null;
+let gainNode = null;
+let masterGain = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function getVol() {
+  return document.getElementById('volSlider').value / 100 * 0.8;
+}
+
+function playNote(freq, color, mode) {
+  if (!audioCtx) return;
+  const vol = getVol();
+  const now = audioCtx.currentTime;
+  const g = audioCtx.createGain();
+  g.connect(masterGain);
+
+  if (mode === 'drum') {
+    // Noise burst
+    const bufSize = audioCtx.sampleRate * 0.1;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1;
+    src.connect(filter);
+    filter.connect(g);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.start(now);
+    src.stop(now + 0.13);
+  } else if (mode === 'bass') {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq / 2;
+    const filt = audioCtx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 400;
+    osc.connect(filt);
+    filt.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.7, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    osc.start(now);
+    osc.stop(now + 0.42);
+  } else if (mode === 'chord') {
+    [1, 1.26, 1.5].forEach(ratio => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq * ratio;
+      osc.connect(g);
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vol * 0.3, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.start(now);
+      osc.stop(now + 0.72);
+    });
+  } else {
+    // melody - sine with slight detuned copy
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.value = freq * 1.005;
+    osc.connect(g); osc2.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.5, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    osc.start(now); osc2.start(now);
+    osc.stop(now + 0.52); osc2.stop(now + 0.52);
+  }
+}
+
+// ── Color / Note mapping ───────────────────────────────────────────────────
+const COLORS = [
+  { color: '#ff3c6e', glow: '#ff3c6e', note: 'C', freq: 261.63, name: 'C4' },
+  { color: '#ff7b2e', glow: '#ff7b2e', note: 'D', freq: 293.66, name: 'D4' },
+  { color: '#f5c842', glow: '#f5c842', note: 'E', freq: 329.63, name: 'E4' },
+  { color: '#5deb64', glow: '#5deb64', note: 'G', freq: 392.00, name: 'G4' },
+  { color: '#00e5cc', glow: '#00e5cc', note: 'A', freq: 440.00, name: 'A4' },
+  { color: '#4da6ff', glow: '#4da6ff', note: 'B', freq: 493.88, name: 'B4' },
+  { color: '#b347ff', glow: '#b347ff', note: 'C', freq: 523.25, name: 'C5' },
+];
+
+let activeColor = COLORS[4]; // start on teal / A
+
+// Build palette
+const palette = document.getElementById('palette');
+COLORS.forEach((c, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'color-btn' + (i === 4 ? ' active' : '');
+  btn.style.background = c.color;
+  btn.style.boxShadow = `0 0 8px ${c.color}`;
+  btn.title = `${c.note} (${c.name})`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeColor = c;
+  });
+  palette.appendChild(btn);
+});
+
+// ── Canvas setup ───────────────────────────────────────────────────────────
+const wrap = document.getElementById('canvasWrap');
+const bgCanvas = document.getElementById('bgCanvas');
+const drawCanvas = document.getElementById('drawCanvas');
+const waveCanvas = document.getElementById('waveCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+const ctx = drawCanvas.getContext('2d');
+const wCtx = waveCanvas.getContext('2d');
+
+function resize() {
+  [bgCanvas, drawCanvas].forEach(c => {
+    c.width = wrap.offsetWidth;
+    c.height = wrap.offsetHeight;
+  });
+  waveCanvas.width = wrap.offsetWidth;
+  waveCanvas.height = 60;
+  drawBg();
+}
+
+function drawBg() {
+  const w = bgCanvas.width, h = bgCanvas.height;
+  const grd = bgCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h));
+  grd.addColorStop(0, '#111125');
+  grd.addColorStop(1, '#0a0a0f');
+  bgCtx.fillStyle = grd;
+  bgCtx.fillRect(0, 0, w, h);
+
+  // subtle grid
+  bgCtx.strokeStyle = 'rgba(255,255,255,0.02)';
+  bgCtx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x < w; x += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, h); bgCtx.stroke();
+  }
+  for (let y = 0; y < h; y += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(w, y); bgCtx.stroke();
+  }
+}
+
+resize();
+window.addEventListener('resize', resize);
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+let drawing = false;
+let lastX = 0, lastY = 0;
+let lastSoundTime = 0;
+const SOUND_THROTTLE = 60; // ms
+
+function getMode() { return document.getElementById('modeSelect').value; }
+function getBrush() { return +document.getElementById('sizeSlider').value; }
+
+function paintAt(x, y, pressure = 1) {
+  const size = getBrush() * pressure;
+  const c = activeColor;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Glow
+  ctx.shadowColor = c.glow;
+  ctx.shadowBlur = size * 1.5;
+
+  // Main blob
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, size);
+  grad.addColorStop(0, c.color + 'ff');
+  grad.addColorStop(0.4, c.color + 'aa');
+  grad.addColorStop(1, c.color + '00');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+
+  // sparkle dots
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * size * 1.2;
+    const sx = x + Math.cos(angle) * dist;
+    const sy = y + Math.sin(angle) * dist;
+    const sr = Math.random() * 2 + 0.5;
+    ctx.fillStyle = c.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function showNote(c) {
+  const nd = document.getElementById('noteDisplay');
+  nd.textContent = c.note;
+  nd.style.color = c.color;
+  nd.style.opacity = '1';
+  clearTimeout(nd._t);
+  nd._t = setTimeout(() => nd.style.opacity = '0', 400);
+
+  document.getElementById('freqLabel').textContent = `${c.freq.toFixed(0)} Hz`;
+}
+
+function handleMove(x, y) {
+  paintAt(x, y);
+  if (drawing && (lastX !== x || lastY !== y)) {
+    // draw line between points
+    ctx.save();
+    ctx.strokeStyle = activeColor.color;
+    ctx.lineWidth = getBrush() * 0.8;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = activeColor.glow;
+    ctx.shadowBlur = getBrush();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const now = Date.now();
+  const dist = Math.hypot(x - lastX, y - lastY);
+  if (now - lastSoundTime > SOUND_THROTTLE && dist > 3) {
+    playNote(activeColor.freq, activeColor, getMode());
+    showNote(activeColor);
+    lastSoundTime = now;
+  }
+
+  lastX = x; lastY = y;
+}
+
+drawCanvas.addEventListener('mousedown', e => {
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  lastX = e.clientX - r.left;
+  lastY = e.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+});
+
+drawCanvas.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  handleMove(e.clientX - r.left, e.clientY - r.top);
+});
+
+drawCanvas.addEventListener('mouseup', () => { drawing = false; });
+drawCanvas.addEventListener('mouseleave', () => { drawing = false; });
+
+// Touch support
+drawCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  lastX = t.clientX - r.left;
+  lastY = t.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+}, { passive: false });
+
+drawCanvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  handleMove(t.clientX - r.left, t.clientY - r.top);
+}, { passive: false });
+
+drawCanvas.addEventListener('touchend', () => { drawing = false; });
+
+// Clear
+document.getElementById('clearBtn').addEventListener('click', () => {
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  document.getElementById('statusBar').style.opacity = '1';
+});
+
+// Mode label
+document.getElementById('modeSelect').addEventListener('change', function() {
+  document.getElementById('modeLabel').textContent = `MODE: ${this.value.toUpperCase()}`;
+});
+
+// ── Waveform visualizer ────────────────────────────────────────────────────
+function drawWave() {
+  requestAnimationFrame(drawWave);
+  const w = waveCanvas.width, h = waveCanvas.height;
+  wCtx.clearRect(0, 0, w, h);
+  if (!analyser) return;
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(data);
+
+  wCtx.beginPath();
+  wCtx.strokeStyle = activeColor ? activeColor.color : '#00e5cc';
+  wCtx.lineWidth = 1.5;
+  const sliceW = w / data.length;
+  let x = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i] / 128.0;
+    const y = (v * h) / 2;
+    i === 0 ? wCtx.moveTo(x, y) : wCtx.lineTo(x, y);
+    x += sliceW;
+  }
+  wCtx.lineTo(w, h / 2);
+  wCtx.stroke();
+}
+
+drawWave();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sound Painter</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #ff3c6e;
+    --gold: #f5c842;
+    --teal: #00e5cc;
+    --purple: #b347ff;
+    --text: #e8e8f0;
+    --dim: #666680;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 0.1em;
+    background: linear-gradient(90deg, var(--accent), var(--gold), var(--teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-size: 0.65rem;
+    color: var(--dim);
+    font-style: italic;
+    margin-top: 2px;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control-label {
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .palette {
+    display: flex;
+    gap: 6px;
+  }
+
+  .color-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+    position: relative;
+  }
+
+  .color-btn.active {
+    border-color: white;
+    transform: scale(1.2);
+  }
+
+  .color-btn:hover { transform: scale(1.15); }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    padding: 6px 14px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: all 0.15s;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.danger:hover { border-color: #ff3c3c; color: #ff3c3c; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 80px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--teal);
+    cursor: pointer;
+  }
+
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #bgCanvas { z-index: 0; }
+  #drawCanvas { z-index: 1; }
+
+  .status-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    background: rgba(10,10,15,0.8);
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+
+  .mode-indicator {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 20;
+    font-size: 0.65rem;
+    color: var(--dim);
+    text-align: right;
+    pointer-events: none;
+  }
+
+  .mode-indicator span {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .wave-vis {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 60px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  #noteDisplay {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    z-index: 20;
+    pointer-events: none;
+    text-shadow: 0 0 30px currentColor;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Sound Painter</div>
+    <div class="tagline">draw with sound · paint with frequency</div>
+  </div>
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-label">Color / Note</div>
+      <div class="palette" id="palette"></div>
+    </div>
+    <div class="control-group">
+      <div class="control-label">Brush</div>
+      <input type="range" id="sizeSlider" min="4" max="60" value="18">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Volume</div>
+      <input type="range" id="volSlider" min="0" max="100" value="60">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Mode</div>
+      <select id="modeSelect" class="btn" style="padding:5px 8px;">
+        <option value="melody">Melody</option>
+        <option value="chord">Chord</option>
+        <option value="bass">Bass</option>
+        <option value="drum">Drum</option>
+      </select>
+    </div>
+    <button class="btn danger" id="clearBtn">Clear</button>
+  </div>
+</header>
+
+<div class="canvas-wrap" id="canvasWrap">
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="drawCanvas"></canvas>
+  <canvas class="wave-vis" id="waveCanvas"></canvas>
+  <div class="status-bar" id="statusBar">Click + drag to paint sound</div>
+  <div id="noteDisplay"></div>
+  <div class="mode-indicator">
+    <span id="modeLabel">MODE: MELODY</span>
+    <span id="freqLabel">—</span>
+  </div>
+</div>
+
+<script>
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+let analyser = null;
+let gainNode = null;
+let masterGain = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function getVol() {
+  return document.getElementById('volSlider').value / 100 * 0.8;
+}
+
+function playNote(freq, color, mode) {
+  if (!audioCtx) return;
+  const vol = getVol();
+  const now = audioCtx.currentTime;
+  const g = audioCtx.createGain();
+  g.connect(masterGain);
+
+  if (mode === 'drum') {
+    // Noise burst
+    const bufSize = audioCtx.sampleRate * 0.1;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1;
+    src.connect(filter);
+    filter.connect(g);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.start(now);
+    src.stop(now + 0.13);
+  } else if (mode === 'bass') {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq / 2;
+    const filt = audioCtx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 400;
+    osc.connect(filt);
+    filt.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.7, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    osc.start(now);
+    osc.stop(now + 0.42);
+  } else if (mode === 'chord') {
+    [1, 1.26, 1.5].forEach(ratio => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq * ratio;
+      osc.connect(g);
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vol * 0.3, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.start(now);
+      osc.stop(now + 0.72);
+    });
+  } else {
+    // melody - sine with slight detuned copy
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.value = freq * 1.005;
+    osc.connect(g); osc2.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.5, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    osc.start(now); osc2.start(now);
+    osc.stop(now + 0.52); osc2.stop(now + 0.52);
+  }
+}
+
+// ── Color / Note mapping ───────────────────────────────────────────────────
+const COLORS = [
+  { color: '#ff3c6e', glow: '#ff3c6e', note: 'C', freq: 261.63, name: 'C4' },
+  { color: '#ff7b2e', glow: '#ff7b2e', note: 'D', freq: 293.66, name: 'D4' },
+  { color: '#f5c842', glow: '#f5c842', note: 'E', freq: 329.63, name: 'E4' },
+  { color: '#5deb64', glow: '#5deb64', note: 'G', freq: 392.00, name: 'G4' },
+  { color: '#00e5cc', glow: '#00e5cc', note: 'A', freq: 440.00, name: 'A4' },
+  { color: '#4da6ff', glow: '#4da6ff', note: 'B', freq: 493.88, name: 'B4' },
+  { color: '#b347ff', glow: '#b347ff', note: 'C', freq: 523.25, name: 'C5' },
+];
+
+let activeColor = COLORS[4]; // start on teal / A
+
+// Build palette
+const palette = document.getElementById('palette');
+COLORS.forEach((c, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'color-btn' + (i === 4 ? ' active' : '');
+  btn.style.background = c.color;
+  btn.style.boxShadow = `0 0 8px ${c.color}`;
+  btn.title = `${c.note} (${c.name})`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeColor = c;
+  });
+  palette.appendChild(btn);
+});
+
+// ── Canvas setup ───────────────────────────────────────────────────────────
+const wrap = document.getElementById('canvasWrap');
+const bgCanvas = document.getElementById('bgCanvas');
+const drawCanvas = document.getElementById('drawCanvas');
+const waveCanvas = document.getElementById('waveCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+const ctx = drawCanvas.getContext('2d');
+const wCtx = waveCanvas.getContext('2d');
+
+function resize() {
+  [bgCanvas, drawCanvas].forEach(c => {
+    c.width = wrap.offsetWidth;
+    c.height = wrap.offsetHeight;
+  });
+  waveCanvas.width = wrap.offsetWidth;
+  waveCanvas.height = 60;
+  drawBg();
+}
+
+function drawBg() {
+  const w = bgCanvas.width, h = bgCanvas.height;
+  const grd = bgCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h));
+  grd.addColorStop(0, '#111125');
+  grd.addColorStop(1, '#0a0a0f');
+  bgCtx.fillStyle = grd;
+  bgCtx.fillRect(0, 0, w, h);
+
+  // subtle grid
+  bgCtx.strokeStyle = 'rgba(255,255,255,0.02)';
+  bgCtx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x < w; x += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, h); bgCtx.stroke();
+  }
+  for (let y = 0; y < h; y += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(w, y); bgCtx.stroke();
+  }
+}
+
+resize();
+window.addEventListener('resize', resize);
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+let drawing = false;
+let lastX = 0, lastY = 0;
+let lastSoundTime = 0;
+const SOUND_THROTTLE = 60; // ms
+
+function getMode() { return document.getElementById('modeSelect').value; }
+function getBrush() { return +document.getElementById('sizeSlider').value; }
+
+function paintAt(x, y, pressure = 1) {
+  const size = getBrush() * pressure;
+  const c = activeColor;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Glow
+  ctx.shadowColor = c.glow;
+  ctx.shadowBlur = size * 1.5;
+
+  // Main blob
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, size);
+  grad.addColorStop(0, c.color + 'ff');
+  grad.addColorStop(0.4, c.color + 'aa');
+  grad.addColorStop(1, c.color + '00');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+
+  // sparkle dots
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * size * 1.2;
+    const sx = x + Math.cos(angle) * dist;
+    const sy = y + Math.sin(angle) * dist;
+    const sr = Math.random() * 2 + 0.5;
+    ctx.fillStyle = c.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function showNote(c) {
+  const nd = document.getElementById('noteDisplay');
+  nd.textContent = c.note;
+  nd.style.color = c.color;
+  nd.style.opacity = '1';
+  clearTimeout(nd._t);
+  nd._t = setTimeout(() => nd.style.opacity = '0', 400);
+
+  document.getElementById('freqLabel').textContent = `${c.freq.toFixed(0)} Hz`;
+}
+
+function handleMove(x, y) {
+  paintAt(x, y);
+  if (drawing && (lastX !== x || lastY !== y)) {
+    // draw line between points
+    ctx.save();
+    ctx.strokeStyle = activeColor.color;
+    ctx.lineWidth = getBrush() * 0.8;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = activeColor.glow;
+    ctx.shadowBlur = getBrush();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const now = Date.now();
+  const dist = Math.hypot(x - lastX, y - lastY);
+  if (now - lastSoundTime > SOUND_THROTTLE && dist > 3) {
+    playNote(activeColor.freq, activeColor, getMode());
+    showNote(activeColor);
+    lastSoundTime = now;
+  }
+
+  lastX = x; lastY = y;
+}
+
+drawCanvas.addEventListener('mousedown', e => {
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  lastX = e.clientX - r.left;
+  lastY = e.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+});
+
+drawCanvas.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  handleMove(e.clientX - r.left, e.clientY - r.top);
+});
+
+drawCanvas.addEventListener('mouseup', () => { drawing = false; });
+drawCanvas.addEventListener('mouseleave', () => { drawing = false; });
+
+// Touch support
+drawCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  lastX = t.clientX - r.left;
+  lastY = t.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+}, { passive: false });
+
+drawCanvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  handleMove(t.clientX - r.left, t.clientY - r.top);
+}, { passive: false });
+
+drawCanvas.addEventListener('touchend', () => { drawing = false; });
+
+// Clear
+document.getElementById('clearBtn').addEventListener('click', () => {
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  document.getElementById('statusBar').style.opacity = '1';
+});
+
+// Mode label
+document.getElementById('modeSelect').addEventListener('change', function() {
+  document.getElementById('modeLabel').textContent = `MODE: ${this.value.toUpperCase()}`;
+});
+
+// ── Waveform visualizer ────────────────────────────────────────────────────
+function drawWave() {
+  requestAnimationFrame(drawWave);
+  const w = waveCanvas.width, h = waveCanvas.height;
+  wCtx.clearRect(0, 0, w, h);
+  if (!analyser) return;
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(data);
+
+  wCtx.beginPath();
+  wCtx.strokeStyle = activeColor ? activeColor.color : '#00e5cc';
+  wCtx.lineWidth = 1.5;
+  const sliceW = w / data.length;
+  let x = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i] / 128.0;
+    const y = (v * h) / 2;
+    i === 0 ? wCtx.moveTo(x, y) : wCtx.lineTo(x, y);
+    x += sliceW;
+  }
+  wCtx.lineTo(w, h / 2);
+  wCtx.stroke();
+}
+
+drawWave();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sound Painter</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --border: #2a2a3a;
+    --accent: #ff3c6e;
+    --gold: #f5c842;
+    --teal: #00e5cc;
+    --purple: #b347ff;
+    --text: #e8e8f0;
+    --dim: #666680;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 0.1em;
+    background: linear-gradient(90deg, var(--accent), var(--gold), var(--teal));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-size: 0.65rem;
+    color: var(--dim);
+    font-style: italic;
+    margin-top: 2px;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .control-label {
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .palette {
+    display: flex;
+    gap: 6px;
+  }
+
+  .color-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+    position: relative;
+  }
+
+  .color-btn.active {
+    border-color: white;
+    transform: scale(1.2);
+  }
+
+  .color-btn:hover { transform: scale(1.15); }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    padding: 6px 14px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: all 0.15s;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.danger:hover { border-color: #ff3c3c; color: #ff3c3c; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 80px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--teal);
+    cursor: pointer;
+  }
+
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #bgCanvas { z-index: 0; }
+  #drawCanvas { z-index: 1; }
+
+  .status-bar {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    font-size: 0.6rem;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    background: rgba(10,10,15,0.8);
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+    transition: opacity 0.5s;
+  }
+
+  .mode-indicator {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 20;
+    font-size: 0.65rem;
+    color: var(--dim);
+    text-align: right;
+    pointer-events: none;
+  }
+
+  .mode-indicator span {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  .wave-vis {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 60px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  #noteDisplay {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3rem;
+    opacity: 0;
+    transition: opacity 0.3s;
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    z-index: 20;
+    pointer-events: none;
+    text-shadow: 0 0 30px currentColor;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Sound Painter</div>
+    <div class="tagline">draw with sound · paint with frequency</div>
+  </div>
+  <div class="controls">
+    <div class="control-group">
+      <div class="control-label">Color / Note</div>
+      <div class="palette" id="palette"></div>
+    </div>
+    <div class="control-group">
+      <div class="control-label">Brush</div>
+      <input type="range" id="sizeSlider" min="4" max="60" value="18">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Volume</div>
+      <input type="range" id="volSlider" min="0" max="100" value="60">
+    </div>
+    <div class="control-group">
+      <div class="control-label">Mode</div>
+      <select id="modeSelect" class="btn" style="padding:5px 8px;">
+        <option value="melody">Melody</option>
+        <option value="chord">Chord</option>
+        <option value="bass">Bass</option>
+        <option value="drum">Drum</option>
+      </select>
+    </div>
+    <button class="btn danger" id="clearBtn">Clear</button>
+  </div>
+</header>
+
+<div class="canvas-wrap" id="canvasWrap">
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="drawCanvas"></canvas>
+  <canvas class="wave-vis" id="waveCanvas"></canvas>
+  <div class="status-bar" id="statusBar">Click + drag to paint sound</div>
+  <div id="noteDisplay"></div>
+  <div class="mode-indicator">
+    <span id="modeLabel">MODE: MELODY</span>
+    <span id="freqLabel">—</span>
+  </div>
+</div>
+
+<script>
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+let analyser = null;
+let gainNode = null;
+let masterGain = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(analyser);
+  analyser.connect(audioCtx.destination);
+}
+
+function getVol() {
+  return document.getElementById('volSlider').value / 100 * 0.8;
+}
+
+function playNote(freq, color, mode) {
+  if (!audioCtx) return;
+  const vol = getVol();
+  const now = audioCtx.currentTime;
+  const g = audioCtx.createGain();
+  g.connect(masterGain);
+
+  if (mode === 'drum') {
+    // Noise burst
+    const bufSize = audioCtx.sampleRate * 0.1;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1;
+    src.connect(filter);
+    filter.connect(g);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.start(now);
+    src.stop(now + 0.13);
+  } else if (mode === 'bass') {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq / 2;
+    const filt = audioCtx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 400;
+    osc.connect(filt);
+    filt.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.7, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    osc.start(now);
+    osc.stop(now + 0.42);
+  } else if (mode === 'chord') {
+    [1, 1.26, 1.5].forEach(ratio => {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq * ratio;
+      osc.connect(g);
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vol * 0.3, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.start(now);
+      osc.stop(now + 0.72);
+    });
+  } else {
+    // melody - sine with slight detuned copy
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.value = freq * 1.005;
+    osc.connect(g); osc2.connect(g);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol * 0.5, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    osc.start(now); osc2.start(now);
+    osc.stop(now + 0.52); osc2.stop(now + 0.52);
+  }
+}
+
+// ── Color / Note mapping ───────────────────────────────────────────────────
+const COLORS = [
+  { color: '#ff3c6e', glow: '#ff3c6e', note: 'C', freq: 261.63, name: 'C4' },
+  { color: '#ff7b2e', glow: '#ff7b2e', note: 'D', freq: 293.66, name: 'D4' },
+  { color: '#f5c842', glow: '#f5c842', note: 'E', freq: 329.63, name: 'E4' },
+  { color: '#5deb64', glow: '#5deb64', note: 'G', freq: 392.00, name: 'G4' },
+  { color: '#00e5cc', glow: '#00e5cc', note: 'A', freq: 440.00, name: 'A4' },
+  { color: '#4da6ff', glow: '#4da6ff', note: 'B', freq: 493.88, name: 'B4' },
+  { color: '#b347ff', glow: '#b347ff', note: 'C', freq: 523.25, name: 'C5' },
+];
+
+let activeColor = COLORS[4]; // start on teal / A
+
+// Build palette
+const palette = document.getElementById('palette');
+COLORS.forEach((c, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'color-btn' + (i === 4 ? ' active' : '');
+  btn.style.background = c.color;
+  btn.style.boxShadow = `0 0 8px ${c.color}`;
+  btn.title = `${c.note} (${c.name})`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeColor = c;
+  });
+  palette.appendChild(btn);
+});
+
+// ── Canvas setup ───────────────────────────────────────────────────────────
+const wrap = document.getElementById('canvasWrap');
+const bgCanvas = document.getElementById('bgCanvas');
+const drawCanvas = document.getElementById('drawCanvas');
+const waveCanvas = document.getElementById('waveCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+const ctx = drawCanvas.getContext('2d');
+const wCtx = waveCanvas.getContext('2d');
+
+function resize() {
+  [bgCanvas, drawCanvas].forEach(c => {
+    c.width = wrap.offsetWidth;
+    c.height = wrap.offsetHeight;
+  });
+  waveCanvas.width = wrap.offsetWidth;
+  waveCanvas.height = 60;
+  drawBg();
+}
+
+function drawBg() {
+  const w = bgCanvas.width, h = bgCanvas.height;
+  const grd = bgCtx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h));
+  grd.addColorStop(0, '#111125');
+  grd.addColorStop(1, '#0a0a0f');
+  bgCtx.fillStyle = grd;
+  bgCtx.fillRect(0, 0, w, h);
+
+  // subtle grid
+  bgCtx.strokeStyle = 'rgba(255,255,255,0.02)';
+  bgCtx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x < w; x += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, h); bgCtx.stroke();
+  }
+  for (let y = 0; y < h; y += step) {
+    bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(w, y); bgCtx.stroke();
+  }
+}
+
+resize();
+window.addEventListener('resize', resize);
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+let drawing = false;
+let lastX = 0, lastY = 0;
+let lastSoundTime = 0;
+const SOUND_THROTTLE = 60; // ms
+
+function getMode() { return document.getElementById('modeSelect').value; }
+function getBrush() { return +document.getElementById('sizeSlider').value; }
+
+function paintAt(x, y, pressure = 1) {
+  const size = getBrush() * pressure;
+  const c = activeColor;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Glow
+  ctx.shadowColor = c.glow;
+  ctx.shadowBlur = size * 1.5;
+
+  // Main blob
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, size);
+  grad.addColorStop(0, c.color + 'ff');
+  grad.addColorStop(0.4, c.color + 'aa');
+  grad.addColorStop(1, c.color + '00');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+
+  // sparkle dots
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * size * 1.2;
+    const sx = x + Math.cos(angle) * dist;
+    const sy = y + Math.sin(angle) * dist;
+    const sr = Math.random() * 2 + 0.5;
+    ctx.fillStyle = c.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function showNote(c) {
+  const nd = document.getElementById('noteDisplay');
+  nd.textContent = c.note;
+  nd.style.color = c.color;
+  nd.style.opacity = '1';
+  clearTimeout(nd._t);
+  nd._t = setTimeout(() => nd.style.opacity = '0', 400);
+
+  document.getElementById('freqLabel').textContent = `${c.freq.toFixed(0)} Hz`;
+}
+
+function handleMove(x, y) {
+  paintAt(x, y);
+  if (drawing && (lastX !== x || lastY !== y)) {
+    // draw line between points
+    ctx.save();
+    ctx.strokeStyle = activeColor.color;
+    ctx.lineWidth = getBrush() * 0.8;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = activeColor.glow;
+    ctx.shadowBlur = getBrush();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const now = Date.now();
+  const dist = Math.hypot(x - lastX, y - lastY);
+  if (now - lastSoundTime > SOUND_THROTTLE && dist > 3) {
+    playNote(activeColor.freq, activeColor, getMode());
+    showNote(activeColor);
+    lastSoundTime = now;
+  }
+
+  lastX = x; lastY = y;
+}
+
+drawCanvas.addEventListener('mousedown', e => {
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  lastX = e.clientX - r.left;
+  lastY = e.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+});
+
+drawCanvas.addEventListener('mousemove', e => {
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  handleMove(e.clientX - r.left, e.clientY - r.top);
+});
+
+drawCanvas.addEventListener('mouseup', () => { drawing = false; });
+drawCanvas.addEventListener('mouseleave', () => { drawing = false; });
+
+// Touch support
+drawCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  initAudio();
+  drawing = true;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  lastX = t.clientX - r.left;
+  lastY = t.clientY - r.top;
+  handleMove(lastX, lastY);
+  document.getElementById('statusBar').style.opacity = '0';
+}, { passive: false });
+
+drawCanvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!drawing) return;
+  const r = drawCanvas.getBoundingClientRect();
+  const t = e.touches[0];
+  handleMove(t.clientX - r.left, t.clientY - r.top);
+}, { passive: false });
+
+drawCanvas.addEventListener('touchend', () => { drawing = false; });
+
+// Clear
+document.getElementById('clearBtn').addEventListener('click', () => {
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  document.getElementById('statusBar').style.opacity = '1';
+});
+
+// Mode label
+document.getElementById('modeSelect').addEventListener('change', function() {
+  document.getElementById('modeLabel').textContent = `MODE: ${this.value.toUpperCase()}`;
+});
+
+// ── Waveform visualizer ────────────────────────────────────────────────────
+function drawWave() {
+  requestAnimationFrame(drawWave);
+  const w = waveCanvas.width, h = waveCanvas.height;
+  wCtx.clearRect(0, 0, w, h);
+  if (!analyser) return;
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(data);
+
+  wCtx.beginPath();
+  wCtx.strokeStyle = activeColor ? activeColor.color : '#00e5cc';
+  wCtx.lineWidth = 1.5;
+  const sliceW = w / data.length;
+  let x = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i] / 128.0;
+    const y = (v * h) / 2;
+    i === 0 ? wCtx.moveTo(x, y) : wCtx.lineTo(x, y);
+    x += sliceW;
+  }
+  wCtx.lineTo(w, h / 2);
+  wCtx.stroke();
+}
+
+drawWave();
+</script>
+</body>
+</html>
